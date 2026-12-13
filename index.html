@@ -1,495 +1,600 @@
 <!DOCTYPE html>
 <html lang="it" data-theme="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Gym Tracker</title>
-    <!-- Configurazione PWA nativa per iOS/Android -->
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Gym Tracker">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
-    <script>
-        tailwind.config = {
-            darkMode: ['selector', '[data-theme="dark"]']
-        }
-    </script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-        
-        body {
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            -webkit-tap-highlight-color: transparent;
-            transition: background-color 0.3s ease, color 0.3s ease;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Gym tracker</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym tracker">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js" defer></script>
+<style>
+:root {
+    --bg: #131619;
+    --surface: #1c2024;
+    --line: #2e343a;
+    --text: #eef0f2;
+    --muted: #98a1a9;
+    /* colore del giorno, come i dischi da palestra */
+    --day: #e0443e;
+    --day-ink: #ff7a73;
+    --on-day: #fff;
+    --condensed: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+[data-theme="light"] {
+    --bg: #f2f3f4;
+    --surface: #ffffff;
+    --line: #dcdfe2;
+    --text: #15181b;
+    --muted: #5b646c;
+}
+body[data-day="1"] { --day: #d63a35; --day-ink: #ff7a73; --on-day: #fff; }
+body[data-day="2"] { --day: #2b69d6; --day-ink: #75a6ff; --on-day: #fff; }
+body[data-day="3"] { --day: #efb81f; --day-ink: #f5c542; --on-day: #1b1503; }
+body[data-day="4"] { --day: #26844b; --day-ink: #56c884; --on-day: #fff; }
+[data-theme="light"] body[data-day="1"] { --day-ink: #b4241f; }
+[data-theme="light"] body[data-day="2"] { --day-ink: #1d55b8; }
+[data-theme="light"] body[data-day="3"] { --day-ink: #836000; }
+[data-theme="light"] body[data-day="4"] { --day-ink: #1c6b3b; }
 
-        /* Tema Scurissimo / Dark */
-        [data-theme="dark"] body {
-            background-color: #0b0f19;
-            color: #f3f4f6;
-        }
-        [data-theme="dark"] .glass-card {
-            background: rgba(17, 24, 39, 0.75);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-        }
-        [data-theme="dark"] .nav-sticky {
-            background: rgba(11, 15, 25, 0.9);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); }
+body {
+    background: var(--bg);
+    color: var(--text);
+    font: 400 15px/1.45 'Barlow', system-ui, sans-serif;
+    min-height: 100vh;
+    padding-bottom: calc(250px + env(safe-area-inset-bottom));
+    -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
-        /* Tema Chiaro / Light */
-        [data-theme="light"] body {
-            background-color: #f8fafc;
-            color: #1e293b;
-        }
-        [data-theme="light"] .glass-card {
-            background: rgba(255, 255, 255, 0.85);
-            border: 1px solid rgba(0, 0, 0, 0.08);
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-        }
-        [data-theme="light"] .nav-sticky {
-            background: rgba(248, 250, 252, 0.9);
-            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-        }
+.top {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    padding-top: env(safe-area-inset-top);
+}
+.wrap { max-width: 36rem; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+.bar { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; padding-bottom: 10px; }
+h1 { font: 700 26px/1 var(--condensed); }
+.bar p { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.actions { display: flex; gap: 8px; }
+.ctl { height: 38px; min-width: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; display: grid; place-items: center; font-size: 14px; font-weight: 500; }
+.ctl svg { width: 18px; height: 18px; }
 
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
-        .no-scrollbar {
-            -ms-overflow-style: none;
-            scrollbar-width: none;
-        }
-    </style>
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding-bottom: 10px; }
+.tab { border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px 8px; text-align: left; color: var(--muted); }
+.tab b { display: block; font: 600 17px/1.15 var(--condensed); }
+.tab small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.tab i { display: block; height: 3px; margin-top: 5px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.tab i span { display: block; height: 100%; }
+.tab[aria-current="true"] { background: var(--surface); color: var(--text); border-color: var(--day); }
+
+.day-head { padding: 22px 0 14px; }
+.day-head h2 { font: 700 30px/1.08 var(--condensed); text-wrap: balance; }
+.day-head p { color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.ex { padding: 18px 16px; display: grid; grid-template-columns: 26px 1fr; column-gap: 8px; }
+.ex + .ex { border-top: 1px solid var(--line); }
+.num { font: 700 22px/1.15 var(--condensed); color: var(--day-ink); font-variant-numeric: tabular-nums; }
+.ex h3 { font: 600 21px/1.18 var(--condensed); }
+.ex.done h3 { color: var(--muted); }
+.note { color: var(--day-ink); font-size: 13.5px; font-weight: 500; margin-top: 4px; }
+.info { margin-top: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; color: var(--muted); font-size: 14px; }
+.info strong { color: var(--text); font-weight: 600; }
+.sets { grid-column: 2; display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+
+/* una serie = un disco */
+.plate {
+    width: 54px; height: 54px; border-radius: 50%;
+    border: 2px solid var(--line);
+    display: grid; place-items: center;
+    font: 700 20px/1 var(--condensed);
+    position: relative;
+    transition: background-color .2s, border-color .2s, transform .1s;
+}
+.plate::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; border: 1px solid var(--line); }
+.plate:active { transform: scale(.93); }
+.plate[aria-pressed="true"] { background: var(--day); border-color: var(--day); color: var(--on-day); }
+.plate[aria-pressed="true"]::after { border-color: currentColor; opacity: .45; }
+
+.dock {
+    position: fixed; z-index: 30;
+    left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: 34rem; margin: 0 auto;
+    background: var(--surface);
+    border: 1px solid var(--day);
+    border-radius: 18px;
+    padding: 14px 16px;
+    box-shadow: 0 12px 34px rgba(0,0,0,.35);
+    transform: translateY(150%); visibility: hidden;
+    transition: transform .25s, visibility .25s;
+}
+.dock.show { transform: none; visibility: visible; }
+.dock-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.dock-text { min-width: 0; }
+.dock-text b { display: block; font-weight: 600; }
+.dock-text span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#timer-display { font: 700 46px/1 var(--condensed); font-variant-numeric: tabular-nums; }
+.track { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 12px; }
+#timer-progress { height: 100%; background: var(--day); }
+.dock-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dock-actions button { height: 44px; border-radius: 11px; border: 1px solid var(--line); font-weight: 600; }
+.lock-option { display: none; align-items: center; gap: 9px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.lock-option input { width: 18px; height: 18px; accent-color: var(--day); flex: none; }
+
+.modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.72); display: none; place-items: center; padding: 20px; }
+.modal.show { display: grid; }
+.modal div { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 26px 22px; max-width: 22rem; text-align: center; }
+.modal h2 { font: 700 30px/1.1 var(--condensed); }
+.modal p { color: var(--muted); margin: 8px 0 20px; }
+.modal button { width: 100%; height: 48px; border-radius: 12px; background: var(--day); color: var(--on-day); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
 </head>
-<body class="min-h-screen pb-32">
+<body data-day="1">
 
-    <!-- Header -->
-    <header class="sticky top-0 z-40 glass-card backdrop-blur-md px-4 py-3.5 flex items-center justify-between">
-        <div class="flex items-center space-x-3">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/30">
-                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"/>
-                </svg>
-            </div>
+<header class="top">
+    <div class="wrap">
+        <div class="bar">
             <div>
-                <h1 class="text-lg font-bold tracking-tight">Gym Tracker</h1>
-                <p class="text-xs opacity-70">Scheda 4 Giorni</p>
+                <h1>Gym tracker</h1>
+                <p>Scheda di 4 giorni</p>
+            </div>
+            <div class="actions">
+                <button class="ctl" id="theme-btn"></button>
+                <button class="ctl" id="reset-btn">Azzera</button>
             </div>
         </div>
-        <div class="flex items-center space-x-2">
-            <!-- Pulsante Cambio Tema -->
-            <button onclick="toggleTheme()" id="theme-btn" class="p-2.5 rounded-xl glass-card text-sm font-semibold transition hover:scale-105 active:scale-95" title="Cambia Tema">
-                🌙
-            </button>
-            <button onclick="resetAllData()" class="px-3 py-2 rounded-xl glass-card text-xs font-semibold transition hover:opacity-80">
-                🔄 Reset
-            </button>
-        </div>
-    </header>
-
-    <!-- Navigation Days Tabs -->
-    <nav class="sticky top-[65px] z-30 nav-sticky backdrop-blur-md px-4 py-3">
-        <div class="flex space-x-2 overflow-x-auto no-scrollbar" id="days-tabs">
-            <!-- Generato via JS -->
-        </div>
-    </nav>
-
-    <!-- Main Container -->
-    <main class="max-w-xl mx-auto px-4 pt-4 space-y-4" id="workout-container">
-        <!-- Generato via JS -->
-    </main>
-
-    <!-- Floating Timer Dock -->
-    <div id="timer-dock" class="fixed bottom-4 left-4 right-4 max-w-xl mx-auto glass-card rounded-2xl p-4 shadow-2xl transition-all duration-300 translate-y-32 opacity-0 z-50">
-        <div class="flex items-center justify-between mb-2">
-            <div class="flex items-center space-x-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-ping"></span>
-                <span class="text-xs font-bold uppercase tracking-wider text-blue-500">Recupero in corso</span>
-            </div>
-            <span id="timer-display" class="text-2xl font-black font-mono">00:00</span>
-        </div>
-        <div class="text-xs opacity-80 truncate mb-3" id="timer-exercise-name">Esercizio</div>
-        <div class="w-full bg-gray-700/30 h-1.5 rounded-full overflow-hidden mb-3">
-            <div id="timer-progress" class="bg-blue-500 h-full w-full transition-all duration-1000"></div>
-        </div>
-        <div class="flex items-center space-x-2">
-            <button onclick="addTimerSeconds(10)" class="flex-1 py-2 glass-card rounded-xl text-xs font-bold transition">+10s</button>
-            <button onclick="stopTimer()" class="flex-1 py-2 bg-red-500/20 text-red-500 rounded-xl text-xs font-bold border border-red-500/30 transition">Ferma</button>
-        </div>
+        <nav class="tabs" id="days-tabs" aria-label="Giorni di allenamento"></nav>
     </div>
+</header>
 
-    <!-- Celebration Modal -->
-    <div id="victory-modal" class="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
-        <div class="glass-card max-w-sm w-full rounded-3xl p-6 text-center shadow-2xl transform scale-95 transition-transform duration-300" id="victory-card">
-            <div class="w-16 h-16 bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 rounded-2xl flex items-center justify-center mx-auto mb-4 text-3xl">
-                🏆
-            </div>
-            <h2 class="text-xl font-black mb-1">Ciclo Completato!</h2>
-            <p class="text-xs opacity-70 mb-6">Hai completato tutti e 4 i giorni di allenamento. La scheda è stata resettata per un nuovo ciclo.</p>
-            <button onclick="closeVictoryModal()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-sm shadow-lg shadow-emerald-600/30 transition">
-                Ottimo, si ricomincia!
-            </button>
+<main class="wrap" id="workout-container"></main>
+
+<div class="dock" id="timer-dock">
+    <div class="dock-head">
+        <div class="dock-text">
+            <b id="timer-title">Recupero</b>
+            <span id="timer-exercise-name"></span>
         </div>
+        <span id="timer-display" role="timer">00:00</span>
     </div>
+    <div class="track"><div id="timer-progress"></div></div>
+    <div class="dock-actions">
+        <button id="add-btn">+10 secondi</button>
+        <button id="stop-btn">Ferma</button>
+    </div>
+    <label class="lock-option" id="lock-option">
+        <input type="checkbox" id="lock-sound">
+        Suona anche a schermo bloccato (può fermare la musica)
+    </label>
+</div>
 
-    <script>
-        const workoutData = [
-            {
-                day: 1,
-                title: "1° Giorno",
-                subtitle: "Petto, Gambe & Bicipiti",
-                exercises: [
-                    { id: "d1_e1", name: "panca piana bilanciere impugnatura larga", note: "rest pause set - rpe 5/6", sets: 3, reps: "10 + 8 dopo 20 sec", rest: 120 },
-                    { id: "d1_e2", name: "croci su panca inclinata 30°", note: "time under tension (TUT: 3sE-2sI-1sC)", sets: 4, reps: "6/8 rep", rest: 60 },
-                    { id: "d1_e3", name: "distesione manubri su panca inclinata 45°", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
-                    { id: "d1_e4", name: "leg press singola", note: "", sets: 3, reps: "12+12", rest: 90 },
-                    { id: "d1_e5", name: "super serie: leg extension + kb squat al parallelo", note: "TUT: 3sE-2sI-1sC", sets: 4, reps: "6/8 rep", rest: 60 },
-                    { id: "d1_e6", name: "affondi in camminata", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
-                    { id: "d1_e7", name: "curi con bilanciere EZ", note: "rest pause set - rpe 5/6", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
-                    { id: "d1_e8", name: "curi ai cavi con corda", note: "2+2 drop (4 serie totali)", sets: 4, reps: "10", rest: 120 }
-                ]
-            },
-            {
-                day: 2,
-                title: "2° Giorno",
-                subtitle: "Dorso, Spalle & Tricipiti",
-                exercises: [
-                    { id: "d2_e1", name: "Lat machine avanti passo largo", note: "rest pause set - rpe 5/6", sets: 3, reps: "10 + 8 dopo 20 sec", rest: 120 },
-                    { id: "d2_e2", name: "rematore con petto su panca inclinata 30°", note: "TUT: 1sC-2sI-3sE", sets: 4, reps: "6/8 rep", rest: 60 },
-                    { id: "d2_e3", name: "pull down al cavo alto con barra dritta", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
-                    { id: "d2_e4", name: "lento avanti manubrio singolo", note: "", sets: 3, reps: "12+12", rest: 90 },
-                    { id: "d2_e5", name: "super serie: alzate laterali manubri + croci cavi incrociati", note: "TUT: 1sC-2sI-3sE", sets: 4, reps: "6/8 rep", rest: 60 },
-                    { id: "d2_e6", name: "croci ai cavi dal basso", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
-                    { id: "d2_e7", name: "french press bilanciere EZ", note: "rest pause set - rpe 5/6", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
-                    { id: "d2_e8", name: "push down ai cavi con la corda", note: "2+2 drop (4 serie totali)", sets: 4, reps: "10", rest: 120 }
-                ]
-            },
-            {
-                day: 3,
-                title: "3° Giorno",
-                subtitle: "Petto, Gambe & Bicipiti Focus",
-                exercises: [
-                    { id: "d3_e1", name: "dip alle paraliele", note: "rest pause set - rpe 5/6", sets: 3, reps: "8/10 + 6/8 dopo 20 sec", rest: 120 },
-                    { id: "d3_e2", name: "push up time under tension", note: "TUT: 3sE-2sI-3sC", sets: 4, reps: "6/8 rep", rest: 60 },
-                    { id: "d3_e3", name: "croci ai cavi altezza spelle", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
-                    { id: "d3_e4", name: "leg press singola", note: "", sets: 3, reps: "12+12", rest: 90 },
-                    { id: "d3_e5", name: "s.s: stacchi rumeni con manubri + calf polpacci alla pressa", note: "TUT: 3sE-2sI-1sC", sets: 4, reps: "6/8 rep + 8/10 rep", rest: 60 },
-                    { id: "d3_e6", name: "leg curl", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
-                    { id: "d3_e7", name: "curl bicipiti al trx", note: "", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
-                    { id: "d3_e8", name: "curl manubrio supinato su panca 60 gradi", note: "2+2 drop (4 serie totali)", sets: 4, reps: "10", rest: 120 }
-                ]
-            },
-            {
-                day: 4,
-                title: "4° Giorno",
-                subtitle: "Dorso, Spalle & Tricipiti Focus",
-                exercises: [
-                    { id: "d4_e1", name: "trazioni prone alla sbarra", note: "", sets: 3, reps: "6/8 + 4/6 dopo 20 sec", rest: 120 },
-                    { id: "d4_e2", name: "chin up", note: "TUT: 3sE-2sI-3sC", sets: 4, reps: "3/5rep", rest: 60 },
-                    { id: "d4_e3", name: "lat pulley", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
-                    { id: "d4_e4", name: "alzate laterall con manubrio sul fianco su panca a 60°", note: "", sets: 3, reps: "12+12", rest: 90 },
-                    { id: "d4_e5", name: "australian pull up + aperture posteriori su panca 30°", note: "TUT: 1sC-2sI-3sE", sets: 4, reps: "3/4 rep + 6/8 rep", rest: 60 },
-                    { id: "d4_e6", name: "push press manubri", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
-                    { id: "d4_e7", name: "french press al trx", note: "rpe 5/6", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
-                    { id: "d4_e8", name: "push down ai cavi con barra dritta presa supina", note: "2+2 drop (4 serie totali)", sets: 4, reps: "10", rest: 120 }
-                ]
-            }
-        ];
+<div class="modal" id="victory-modal" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div>
+        <h2 id="victory-title">Scheda completata</h2>
+        <p>Hai finito tutti e 4 i giorni. I progressi sono stati azzerati, pronti per ricominciare.</p>
+        <button id="victory-btn">Ricomincia</button>
+    </div>
+</div>
 
-        let currentDay = 1;
-        let userProgress = JSON.parse(localStorage.getItem('gym_tracker_progress')) || {};
-        let currentTheme = localStorage.getItem('gym_tracker_theme') || 'dark';
+<script>
+const workoutData = [
+    {
+        day: 1,
+        subtitle: "Petto, gambe e bicipiti",
+        exercises: [
+            { id: "d1_e1", name: "Panca piana con bilanciere, impugnatura larga", note: "Rest pause set, RPE 5/6", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
+            { id: "d1_e2", name: "Croci su panca inclinata a 30°", note: "Time under tension (TUT 3sE-2sI-1sC)", sets: 4, reps: "6/8", rest: 60 },
+            { id: "d1_e3", name: "Distensioni con manubri su panca inclinata a 45°", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
+            { id: "d1_e4", name: "Leg press singola", note: "", sets: 3, reps: "12+12", rest: 90 },
+            { id: "d1_e5", name: "Superserie: leg extension + squat al parallelo con kettlebell", note: "TUT 3sE-2sI-1sC", sets: 4, reps: "6/8", rest: 60 },
+            { id: "d1_e6", name: "Affondi in camminata", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
+            { id: "d1_e7", name: "Curl con bilanciere EZ", note: "Rest pause set, RPE 5/6", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
+            { id: "d1_e8", name: "Curl ai cavi con corda", note: "2+2 drop (4 serie totali)", sets: 4, reps: "10", rest: 120 }
+        ]
+    },
+    {
+        day: 2,
+        subtitle: "Dorso, spalle e tricipiti",
+        exercises: [
+            { id: "d2_e1", name: "Lat machine avanti, presa larga", note: "Rest pause set, RPE 5/6", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
+            { id: "d2_e2", name: "Rematore con petto su panca inclinata a 30°", note: "TUT 1sC-2sI-3sE", sets: 4, reps: "6/8", rest: 60 },
+            { id: "d2_e3", name: "Pull down al cavo alto con barra dritta", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
+            { id: "d2_e4", name: "Lento avanti con manubrio singolo", note: "", sets: 3, reps: "12+12", rest: 90 },
+            { id: "d2_e5", name: "Superserie: alzate laterali con manubri + croci ai cavi incrociati", note: "TUT 1sC-2sI-3sE", sets: 4, reps: "6/8", rest: 60 },
+            { id: "d2_e6", name: "Croci ai cavi dal basso", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
+            { id: "d2_e7", name: "French press con bilanciere EZ", note: "Rest pause set, RPE 5/6", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
+            { id: "d2_e8", name: "Push down ai cavi con corda", note: "2+2 drop (4 serie totali)", sets: 4, reps: "10", rest: 120 }
+        ]
+    },
+    {
+        day: 3,
+        subtitle: "Focus su petto, gambe e bicipiti",
+        exercises: [
+            { id: "d3_e1", name: "Dip alle parallele", note: "Rest pause set, RPE 5/6", sets: 3, reps: "8/10 + 6/8 dopo 20 secondi", rest: 120 },
+            { id: "d3_e2", name: "Push up in time under tension", note: "TUT 3sE-2sI-3sC", sets: 4, reps: "6/8", rest: 60 },
+            { id: "d3_e3", name: "Croci ai cavi ad altezza spalle", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
+            { id: "d3_e4", name: "Leg press singola", note: "", sets: 3, reps: "12+12", rest: 90 },
+            { id: "d3_e5", name: "Superserie: stacchi rumeni con manubri + calf per i polpacci alla pressa", note: "TUT 3sE-2sI-1sC", sets: 4, reps: "6/8 + 8/10", rest: 60 },
+            { id: "d3_e6", name: "Leg curl", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
+            { id: "d3_e7", name: "Curl per bicipiti al TRX", note: "", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
+            { id: "d3_e8", name: "Curl con manubrio in presa supina su panca a 60°", note: "2+2 drop (4 serie totali)", sets: 4, reps: "10", rest: 120 }
+        ]
+    },
+    {
+        day: 4,
+        subtitle: "Focus su dorso, spalle e tricipiti",
+        exercises: [
+            { id: "d4_e1", name: "Trazioni prone alla sbarra", note: "", sets: 3, reps: "6/8 + 4/6 dopo 20 secondi", rest: 120 },
+            { id: "d4_e2", name: "Chin up", note: "TUT 3sE-2sI-3sC", sets: 4, reps: "3/5", rest: 60 },
+            { id: "d4_e3", name: "Lat pulley", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
+            { id: "d4_e4", name: "Alzate laterali con manubrio sul fianco su panca a 60°", note: "", sets: 3, reps: "12+12", rest: 90 },
+            { id: "d4_e5", name: "Australian pull up + aperture posteriori su panca a 30°", note: "TUT 1sC-2sI-3sE", sets: 4, reps: "3/4 + 6/8", rest: 60 },
+            { id: "d4_e6", name: "Push press con manubri", note: "3+1 drop (4 serie totali)", sets: 4, reps: "12", rest: 60 },
+            { id: "d4_e7", name: "French press al TRX", note: "RPE 5/6", sets: 3, reps: "10 + 8 dopo 20 secondi", rest: 120 },
+            { id: "d4_e8", name: "Push down ai cavi con barra dritta, presa supina", note: "2+2 drop (4 serie totali)", sets: 4, reps: "10", rest: 120 }
+        ]
+    }
+];
 
-        let timerInterval = null;
-        let timerSecondsRemaining = 0;
-        let timerTotalSeconds = 0;
+const ICONS = {
+    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>'
+};
 
-        function initApp() {
-            setTheme(currentTheme);
-            renderTabs();
-            renderWorkout();
+const $ = id => document.getElementById(id);
+
+/* Salvataggi (stesse chiavi di prima, così i progressi restano) */
+function load(key, fallback) {
+    try {
+        const value = localStorage.getItem(key);
+        return value === null ? fallback : JSON.parse(value);
+    } catch (e) { return fallback; }
+}
+function save(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+
+let currentDay = load('gym_tracker_day', 1);
+let userProgress = load('gym_tracker_progress', {});
+let lockSound = load('gym_tracker_lock_sound', true);
+let currentTheme = 'dark';
+try { currentTheme = localStorage.getItem('gym_tracker_theme') || 'dark'; } catch (e) {}
+
+/* ---------- Tema ---------- */
+function setTheme(theme) {
+    currentTheme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    try { localStorage.setItem('gym_tracker_theme', theme); } catch (e) {}
+    $('theme-btn').innerHTML = theme === 'dark' ? ICONS.sun : ICONS.moon;
+    $('theme-btn').setAttribute('aria-label', theme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro');
+}
+
+/* ---------- Scheda ---------- */
+const getDay = n => workoutData.find(d => d.day === n);
+const isDone = (id, i) => !!userProgress[`${id}_set_${i}`];
+const doneInExercise = ex => Array.from({ length: ex.sets }, (_, i) => isDone(ex.id, i)).filter(Boolean).length;
+const doneInDay = d => d.exercises.reduce((n, ex) => n + doneInExercise(ex), 0);
+const totalInDay = d => d.exercises.reduce((n, ex) => n + ex.sets, 0);
+
+function renderTabs() {
+    $('days-tabs').innerHTML = workoutData.map(d => {
+        const percent = Math.round(doneInDay(d) / totalInDay(d) * 100);
+        const color = ['#d63a35', '#2b69d6', '#efb81f', '#26844b'][d.day - 1];
+        return `<button class="tab" data-tab="${d.day}" aria-current="${d.day === currentDay}">
+            <b>Giorno ${d.day}</b><small>${percent}%</small>
+            <i><span style="width:${percent}%;background:${color}"></span></i>
+        </button>`;
+    }).join('');
+}
+
+function renderWorkout() {
+    const day = getDay(currentDay);
+    document.body.dataset.day = currentDay;
+
+    const list = day.exercises.map((ex, index) => {
+        const plates = Array.from({ length: ex.sets }, (_, i) =>
+            `<button class="plate" data-ex="${ex.id}" data-set="${i}" aria-pressed="${isDone(ex.id, i)}" aria-label="Serie ${i + 1} di ${ex.name}">${i + 1}</button>`
+        ).join('');
+
+        return `<article class="ex ${doneInExercise(ex) === ex.sets ? 'done' : ''}">
+            <span class="num">${index + 1}</span>
+            <div>
+                <h3>${ex.name}</h3>
+                ${ex.note ? `<p class="note">${ex.note}</p>` : ''}
+                <p class="info">
+                    <span>${ex.sets} serie, ripetizioni <strong>${ex.reps}</strong></span>
+                    <span>Recupero <strong>${ex.rest} s</strong></span>
+                </p>
+            </div>
+            <div class="sets">${plates}</div>
+        </article>`;
+    }).join('');
+
+    $('workout-container').innerHTML = `
+        <div class="day-head">
+            <h2>${day.subtitle}</h2>
+            <p>${doneInDay(day)} serie ${doneInDay(day) === 1 ? 'fatta' : 'fatte'} su ${totalInDay(day)}</p>
+        </div>
+        <div class="list">${list}</div>`;
+}
+
+function render() {
+    renderTabs();
+    renderWorkout();
+}
+
+function toggleSet(exerciseId, setIndex) {
+    const exercise = getDay(currentDay).exercises.find(ex => ex.id === exerciseId);
+    const key = `${exerciseId}_set_${setIndex}`;
+    const wasDone = !!userProgress[key];
+    userProgress[key] = !wasDone;
+    save('gym_tracker_progress', userProgress);
+    render();
+
+    if (!wasDone) {
+        startTimer(exercise.rest, exercise.name);
+        if (navigator.vibrate) navigator.vibrate(50);
+    }
+
+    const allDone = workoutData.every(d => doneInDay(d) === totalInDay(d));
+    if (allDone) {
+        userProgress = {};
+        save('gym_tracker_progress', userProgress);
+        showVictory();
+    }
+}
+
+/* ---------- Suono ----------
+   Il segnale viene programmato sull'orologio audio appena parte il recupero,
+   quindi non dipende dai timer JavaScript che il telefono rallenta in background. */
+let audioCtx = null;
+let sounds = [];
+let beepAt = null;
+
+function setAudioMode() {
+    // Solo Safari: "playback" continua a schermo bloccato, "ambient" si mescola alla musica
+    if (navigator.audioSession) {
+        try { navigator.audioSession.type = lockSound ? 'playback' : 'ambient'; } catch (e) {}
+    }
+}
+
+// Va chiamata dentro un tocco, altrimenti il browser tiene l'audio bloccato
+function unlockAudio() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    setAudioMode();
+    if (!audioCtx) {
+        audioCtx = new AudioCtx();
+        audioCtx.addEventListener('statechange', () => {
+            if (audioCtx.state === 'running') scheduleBeep();
+        });
+    }
+    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+}
+
+function addTone(start, duration, frequency, volume) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.01);
+    gain.gain.setValueAtTime(volume, start + duration - 0.03);
+    gain.gain.linearRampToValueAtTime(0, start + duration);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + duration);
+    sounds.push(osc);
+}
+
+function playSignal(at) {
+    addTone(at, 0.18, 880, 0.35);
+    addTone(at + 0.3, 0.18, 880, 0.35);
+    addTone(at + 0.6, 0.55, 1175, 0.35);
+}
+
+function cancelSounds() {
+    sounds.forEach(osc => { try { osc.stop(); osc.disconnect(); } catch (e) {} });
+    sounds = [];
+    beepAt = null;
+}
+
+function scheduleBeep() {
+    if (!timer || !audioCtx || audioCtx.state !== 'running') return;
+    const delay = (timer.endAt - Date.now()) / 1000;
+    if (delay <= 0) return;
+    cancelSounds();
+    const now = audioCtx.currentTime;
+    beepAt = now + delay;
+    // Tono quasi muto: tiene sveglio l'audio per tutta la durata del recupero
+    addTone(now, delay, 40, 0.0005);
+    playSignal(beepAt);
+}
+
+function releaseAudio() {
+    // Liberata la sessione audio, la musica può tornare al volume normale
+    setTimeout(() => {
+        if (!timer && audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
+    }, 2000);
+}
+
+/* ---------- Timer di recupero ----------
+   Si salva l'orario di fine, non i secondi rimasti: il conto resta giusto
+   anche se l'app va in background o viene chiusa. */
+let timer = null;
+let tickInterval = null;
+let hideTimeout = null;
+
+function startTimer(seconds, name) {
+    timer = { endAt: Date.now() + seconds * 1000, total: seconds, name };
+    save('gym_tracker_timer', timer);
+    unlockAudio();
+    scheduleBeep();
+    showTimer();
+}
+
+function showTimer() {
+    clearTimeout(hideTimeout);
+    clearInterval(tickInterval);
+    $('timer-title').textContent = 'Recupero';
+    $('timer-exercise-name').textContent = timer.name;
+    $('add-btn').hidden = false;
+    $('stop-btn').textContent = 'Ferma';
+    $('timer-dock').classList.add('show');
+    tickInterval = setInterval(tick, 250);
+    tick();
+}
+
+function drawTimer(seconds, total) {
+    $('timer-display').textContent =
+        `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    $('timer-progress').style.width = `${total ? seconds / total * 100 : 0}%`;
+}
+
+function tick() {
+    if (!timer) return;
+    const remaining = Math.ceil((timer.endAt - Date.now()) / 1000);
+    if (remaining <= 0) return finishTimer();
+    drawTimer(remaining, timer.total);
+}
+
+function finishTimer() {
+    const late = Date.now() - timer.endAt;
+    const alreadyPlayed = audioCtx && audioCtx.state === 'running' &&
+        beepAt !== null && audioCtx.currentTime >= beepAt - 0.4;
+
+    timer = null;
+    save('gym_tracker_timer', null);
+    clearInterval(tickInterval);
+
+    // Se il telefono aveva sospeso l'audio, si suona appena si torna nell'app
+    if (!alreadyPlayed) {
+        cancelSounds();
+        if (audioCtx && late < 10 * 60 * 1000) {
+            audioCtx.resume().then(() => playSignal(audioCtx.currentTime + 0.05)).catch(() => {});
         }
+    }
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 
-        function setTheme(theme) {
-            currentTheme = theme;
-            document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem('gym_tracker_theme', theme);
-            document.getElementById('theme-btn').innerText = theme === 'dark' ? '🌙' : '☀️';
-        }
+    drawTimer(0, 0);
+    $('timer-title').textContent = 'Recupero finito';
+    $('add-btn').hidden = true;
+    $('stop-btn').textContent = 'Chiudi';
+    hideTimeout = setTimeout(hideTimer, 6000);
+    releaseAudio();
+}
 
-        function toggleTheme() {
-            setTheme(currentTheme === 'dark' ? 'light' : 'dark');
-        }
+function addTimerSeconds(secs) {
+    if (!timer) return;
+    timer.endAt += secs * 1000;
+    timer.total = Math.max(timer.total, Math.ceil((timer.endAt - Date.now()) / 1000));
+    save('gym_tracker_timer', timer);
+    unlockAudio();
+    scheduleBeep();
+    tick();
+}
 
-        function renderTabs() {
-            const container = document.getElementById('days-tabs');
-            container.innerHTML = '';
-            workoutData.forEach(d => {
-                const isSelected = d.day === currentDay;
-                const completedCount = getDayCompletedCount(d.day);
-                const totalCount = d.exercises.reduce((acc, ex) => acc + ex.sets, 0);
-                const percent = Math.round((completedCount / totalCount) * 100);
+function hideTimer() {
+    clearTimeout(hideTimeout);
+    $('timer-dock').classList.remove('show');
+}
 
-                const btn = document.createElement('button');
-                btn.className = `flex-shrink-0 px-4 py-2.5 rounded-xl font-bold text-xs transition-all flex flex-col items-center border ${
-                    isSelected 
-                        ? 'bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-600/30' 
-                        : 'glass-card opacity-70 hover:opacity-100'
-                }`;
-                btn.innerHTML = `
-                    <span>${d.title}</span>
-                    <span class="text-[10px] font-normal mt-0.5 opacity-80">${percent}%</span>
-                `;
-                btn.onclick = () => {
-                    currentDay = d.day;
-                    renderTabs();
-                    renderWorkout();
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                };
-                container.appendChild(btn);
-            });
-        }
+function stopTimer() {
+    // Con il recupero già finito il tasto chiude solo il riquadro
+    if (timer) cancelSounds();
+    timer = null;
+    save('gym_tracker_timer', null);
+    clearInterval(tickInterval);
+    hideTimer();
+    releaseAudio();
+}
 
-        function getDayCompletedCount(dayNum) {
-            const dayObj = workoutData.find(d => d.day === dayNum);
-            if (!dayObj) return 0;
-            let count = 0;
-            dayObj.exercises.forEach(ex => {
-                for (let i = 0; i < ex.sets; i++) {
-                    if (userProgress[`${ex.id}_set_${i}`]) count++;
-                }
-            });
-            return count;
-        }
+function onReturn() {
+    if (document.visibilityState !== 'visible' || !timer) return;
+    tick();
+    if (timer && audioCtx) {
+        audioCtx.resume().then(scheduleBeep).catch(() => {});
+    }
+}
 
-        function getTotalDaySets(dayNum) {
-            const dayObj = workoutData.find(d => d.day === dayNum);
-            if (!dayObj) return 0;
-            return dayObj.exercises.reduce((acc, ex) => acc + ex.sets, 0);
-        }
+/* ---------- Fine scheda ---------- */
+function showVictory() {
+    $('victory-modal').classList.add('show');
+    $('victory-btn').focus();
+    if (window.confetti) {
+        confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 }, disableForReducedMotion: true,
+                   colors: ['#d63a35', '#2b69d6', '#efb81f', '#26844b'] });
+    }
+}
 
-        function renderWorkout() {
-            const container = document.getElementById('workout-container');
-            const dayObj = workoutData.find(d => d.day === currentDay);
-            
-            const completedSets = getDayCompletedCount(currentDay);
-            const totalSets = getTotalDaySets(currentDay);
-            const progressPercent = Math.round((completedSets / totalSets) * 100);
+/* ---------- Eventi ---------- */
+$('days-tabs').addEventListener('click', e => {
+    const tab = e.target.closest('[data-tab]');
+    if (!tab) return;
+    currentDay = Number(tab.dataset.tab);
+    save('gym_tracker_day', currentDay);
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+});
 
-            let html = `
-                <div class="glass-card rounded-2xl p-4 mb-4 shadow-md">
-                    <div class="flex justify-between items-center mb-2">
-                        <h2 class="text-sm font-bold">${dayObj.title} - ${dayObj.subtitle}</h2>
-                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">${completedSets}/${totalSets} completati</span>
-                    </div>
-                    <div class="w-full bg-gray-500/20 h-2 rounded-full overflow-hidden">
-                        <div class="bg-blue-600 h-full transition-all duration-300" style="width: ${progressPercent}%"></div>
-                    </div>
-                </div>
-            `;
+$('workout-container').addEventListener('click', e => {
+    const plate = e.target.closest('.plate');
+    if (plate) toggleSet(plate.dataset.ex, Number(plate.dataset.set));
+});
 
-            dayObj.exercises.forEach((ex, index) => {
-                let allSetsChecked = true;
-                for (let i = 0; i < ex.sets; i++) {
-                    if (!userProgress[`${ex.id}_set_${i}`]) {
-                        allSetsChecked = false;
-                        break;
-                    }
-                }
+$('theme-btn').addEventListener('click', () => setTheme(currentTheme === 'dark' ? 'light' : 'dark'));
 
-                html += `
-                    <div class="glass-card rounded-2xl p-4 mb-3 transition-all ${allSetsChecked ? 'border-emerald-500/50 bg-emerald-500/5' : ''}">
-                        <div class="flex items-start justify-between mb-2">
-                            <div class="space-y-0.5">
-                                <div class="flex items-center space-x-2">
-                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-500/10 opacity-80 border border-gray-500/20">ES. ${index + 1}</span>
-                                    ${ex.note ? `<span class="text-[10px] text-blue-500 font-medium">${ex.note}</span>` : ''}
-                                </div>
-                                <h3 class="text-sm font-bold leading-snug pt-1 capitalize">${ex.name}</h3>
-                            </div>
-                            <div class="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-gray-500/10 text-xs border border-gray-500/20 flex-shrink-0">
-                                <svg class="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                <span class="font-mono">${ex.rest}s</span>
-                            </div>
-                        </div>
+$('reset-btn').addEventListener('click', () => {
+    if (!confirm('Vuoi davvero azzerare tutti i progressi della scheda?')) return;
+    userProgress = {};
+    save('gym_tracker_progress', userProgress);
+    render();
+    stopTimer();
+});
 
-                        <div class="flex items-center justify-between text-xs opacity-75 mb-3 bg-gray-500/5 px-3 py-2 rounded-xl border border-gray-500/10">
-                            <span>🔄 Reps: <strong class="opacity-100">${ex.reps}</strong></span>
-                            <span>${ex.sets} Serie</span>
-                        </div>
+$('add-btn').addEventListener('click', () => addTimerSeconds(10));
+$('stop-btn').addEventListener('click', stopTimer);
+$('victory-btn').addEventListener('click', () => {
+    $('victory-modal').classList.remove('show');
+    render();
+});
 
-                        <div class="grid grid-cols-${ex.sets} gap-2">
-                `;
+if (navigator.audioSession) $('lock-option').style.display = 'flex';
+$('lock-sound').checked = lockSound;
+$('lock-sound').addEventListener('change', e => {
+    lockSound = e.target.checked;
+    save('gym_tracker_lock_sound', lockSound);
+    setAudioMode();
+    unlockAudio();
+    scheduleBeep();
+});
 
-                for (let i = 0; i < ex.sets; i++) {
-                    const isChecked = !!userProgress[`${ex.id}_set_${i}`];
-                    html += `
-                        <button onclick="toggleSet('${ex.id}', ${i}, ${ex.rest}, '${ex.name.replace(/'/g, "\\'")}')" 
-                            class="py-3 px-2 rounded-xl border flex flex-col items-center justify-center space-y-1 transition-all ${
-                                isChecked 
-                                    ? 'bg-emerald-600/20 border-emerald-500 text-emerald-500 shadow-md shadow-emerald-500/10' 
-                                    : 'bg-gray-500/5 border-gray-500/20 opacity-80 hover:opacity-100'
-                            }">
-                            <span class="text-[10px] font-bold uppercase tracking-wider">Serie ${i + 1}</span>
-                            <div class="w-5 h-5 rounded-full border ${isChecked ? 'bg-emerald-500 border-emerald-400 text-white' : 'border-gray-500/40'} flex items-center justify-center text-xs">
-                                ${isChecked ? '✓' : ''}
-                            </div>
-                        </button>
-                    `;
-                }
+// Se l'app è stata riaperta a recupero in corso, il primo tocco riattiva il suono
+document.addEventListener('pointerdown', () => { if (timer) unlockAudio(); });
+document.addEventListener('visibilitychange', onReturn);
+window.addEventListener('pageshow', onReturn);
+window.addEventListener('focus', onReturn);
 
-                html += `
-                        </div>
-                    </div>
-                `;
-            });
+/* ---------- Avvio ---------- */
+if (!getDay(currentDay)) currentDay = 1;
+setTheme(currentTheme);
+render();
 
-            container.innerHTML = html;
-        }
-
-        function toggleSet(exerciseId, setIndex, restTime, exerciseName) {
-            const key = `${exerciseId}_set_${setIndex}`;
-            const currentState = !!userProgress[key];
-            userProgress[key] = !currentState;
-
-            saveData();
-            renderTabs();
-            renderWorkout();
-
-            if (!currentState) {
-                startTimer(restTime, exerciseName);
-                if (navigator.vibrate) navigator.vibrate(50);
-            }
-
-            checkAllDaysCompleted();
-        }
-
-        function startTimer(seconds, exerciseName) {
-            clearInterval(timerInterval);
-            timerTotalSeconds = seconds;
-            timerSecondsRemaining = seconds;
-
-            const dock = document.getElementById('timer-dock');
-            document.getElementById('timer-exercise-name').innerText = exerciseName;
-            dock.classList.remove('translate-y-32', 'opacity-0');
-
-            updateTimerUI();
-
-            timerInterval = setInterval(() => {
-                timerSecondsRemaining--;
-                updateTimerUI();
-
-                if (timerSecondsRemaining <= 0) {
-                    clearInterval(timerInterval);
-                    stopTimer();
-                    playBeep();
-                    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-                }
-            }, 1000);
-        }
-
-        function updateTimerUI() {
-            const minutes = Math.floor(timerSecondsRemaining / 60);
-            const seconds = timerSecondsRemaining % 60;
-            document.getElementById('timer-display').innerText = 
-                `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-            
-            const progressPercent = (timerSecondsRemaining / timerTotalSeconds) * 100;
-            document.getElementById('timer-progress').style.width = `${progressPercent}%`;
-        }
-
-        function addTimerSeconds(secs) {
-            timerSecondsRemaining += secs;
-            timerTotalSeconds = Math.max(timerTotalSeconds, timerSecondsRemaining);
-            updateTimerUI();
-        }
-
-        function stopTimer() {
-            clearInterval(timerInterval);
-            const dock = document.getElementById('timer-dock');
-            dock.classList.add('translate-y-32', 'opacity-0');
-        }
-
-        function playBeep() {
-            try {
-                const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.value = 880;
-                gain.gain.setValueAtTime(0.1, ctx.currentTime);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start();
-                osc.stop(ctx.currentTime + 0.3);
-            } catch (e) {}
-        }
-
-        function checkAllDaysCompleted() {
-            let allDone = true;
-            workoutData.forEach(d => {
-                d.exercises.forEach(ex => {
-                    for (let i = 0; i < ex.sets; i++) {
-                        if (!userProgress[`${ex.id}_set_${i}`]) {
-                            allDone = false;
-                        }
-                    }
-                });
-            });
-
-            if (allDone) {
-                showVictoryModal();
-                userProgress = {};
-                saveData();
-            }
-        }
-
-        function showVictoryModal() {
-            const modal = document.getElementById('victory-modal');
-            const card = document.getElementById('victory-card');
-            modal.classList.remove('hidden');
-            setTimeout(() => {
-                modal.classList.remove('opacity-0');
-                card.classList.remove('scale-95');
-            }, 10);
-
-            try {
-                confetti({
-                    particleCount: 120,
-                    spread: 80,
-                    origin: { y: 0.6 }
-                });
-            } catch(e) {}
-        }
-
-        function closeVictoryModal() {
-            const modal = document.getElementById('victory-modal');
-            const card = document.getElementById('victory-card');
-            modal.classList.add('opacity-0');
-            card.classList.add('scale-95');
-            setTimeout(() => {
-                modal.classList.add('hidden');
-                renderTabs();
-                renderWorkout();
-            }, 300);
-        }
-
-        function resetAllData() {
-            if (confirm("Vuoi davvero azzerare tutti i progressi di questa scheda?")) {
-                userProgress = {};
-                saveData();
-                renderTabs();
-                renderWorkout();
-                stopTimer();
-            }
-        }
-
-        function saveData() {
-            localStorage.setItem('gym_tracker_progress', JSON.stringify(userProgress));
-        }
-
-        window.onload = initApp;
-    </script>
+const saved = load('gym_tracker_timer', null);
+if (saved && saved.endAt > Date.now()) {
+    timer = saved;
+    showTimer();
+}
+</script>
 </body>
 </html>
