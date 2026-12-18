@@ -159,6 +159,8 @@ h1 { font: 700 26px/1 var(--condensed); }
 
 <main class="wrap" id="workout-container"></main>
 
+<audio id="rest-audio" playsinline preload="auto"></audio>
+
 <div class="dock" id="timer-dock">
     <div class="dock-head">
         <div class="dock-text">
@@ -350,16 +352,55 @@ function toggleSet(exerciseId, setIndex) {
     if (allDone) {
         userProgress = {};
         save('gym_tracker_progress', userProgress);
+        stopTimer();    // dopo l'ultima serie non c'è più niente da recuperare
         showVictory();
     }
 }
 
 /* ---------- Suono ----------
-   Il segnale viene programmato sull'orologio audio appena parte il recupero,
-   quindi non dipende dai timer JavaScript che il telefono rallenta in background. */
-let audioCtx = null;
-let sounds = [];
-let beepAt = null;
+   Il bip sta dentro un file audio vero: silenzio per tutta la durata del recupero
+   e il segnale alla fine. Lo riproduce un elemento <audio>, che il telefono tiene
+   attivo anche a schermo bloccato, quindi il bip non dipende da timer JavaScript
+   (che il telefono ferma) né da suoni programmati in anticipo.
+   Gli stessi controlli multimediali mostrano il tempo che scorre sulla schermata di blocco. */
+const restAudio = $('rest-audio');
+const SAMPLE_RATE = 16000;
+const SIGNAL = [[0, 0.18, 880], [0.3, 0.18, 880], [0.6, 0.55, 1175]];  // inizio, durata, frequenza
+const SIGNAL_LENGTH = 1.15;
+const LATE_LIMIT = 30 * 1000;   // oltre questo ritardo un bip non serve più
+
+let audioUrl = null;    // file in riproduzione
+let signalAt = 0;       // secondo del file in cui parte il bip
+let audioWall = 0;      // orario in cui è stato avviato il file
+
+// WAV mono a 16 bit: `silence` secondi di silenzio e poi il segnale
+function makeWav(silence) {
+    const total = Math.ceil((silence + SIGNAL_LENGTH + 0.3) * SAMPLE_RATE);
+    const buffer = new ArrayBuffer(44 + total * 2);
+    const view = new DataView(buffer);
+    const text = (at, s) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)); };
+    text(0, 'RIFF'); view.setUint32(4, 36 + total * 2, true); text(8, 'WAVE');
+    text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, SAMPLE_RATE, true); view.setUint32(28, SAMPLE_RATE * 2, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    text(36, 'data'); view.setUint32(40, total * 2, true);
+
+    const first = Math.round(silence * SAMPLE_RATE);
+    const ramp = SAMPLE_RATE * 0.01;
+    SIGNAL.forEach(([start, length, hz]) => {
+        const from = first + Math.round(start * SAMPLE_RATE);
+        const count = Math.round(length * SAMPLE_RATE);
+        for (let i = 0; i < count; i++) {
+            const t = i / SAMPLE_RATE;
+            // onda quadra senza armoniche oltre il limite della frequenza di campionamento
+            let x = 0;
+            for (let k = 1; k * hz < SAMPLE_RATE / 2; k += 2) x += Math.sin(2 * Math.PI * k * hz * t) / k;
+            const envelope = Math.min(1, i / ramp, (count - i) / ramp);
+            view.setInt16(44 + (from + i) * 2, Math.round(x * (4 / Math.PI) * 0.35 * envelope * 32767), true);
+        }
+    });
+    return { blob: new Blob([buffer], { type: 'audio/wav' }), duration: total / SAMPLE_RATE };
+}
 
 function setAudioMode() {
     // Solo Safari: "playback" continua a schermo bloccato, "ambient" si mescola alla musica
@@ -368,65 +409,131 @@ function setAudioMode() {
     }
 }
 
-// Va chiamata dentro un tocco, altrimenti il browser tiene l'audio bloccato
-function unlockAudio() {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    setAudioMode();
-    if (!audioCtx) {
-        audioCtx = new AudioCtx();
-        audioCtx.addEventListener('statechange', () => {
-            if (audioCtx.state === 'running') scheduleBeep();
-        });
-    }
-    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+function setSource(blob) {
+    const url = URL.createObjectURL(blob);
+    const old = audioUrl;
+    audioUrl = url;
+    restAudio.src = url;   // cambiare sorgente annulla qualsiasi play() ancora in attesa
+    if (old) setTimeout(() => URL.revokeObjectURL(old), 3000);
 }
 
-function addTone(start, duration, frequency, volume) {
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'square';
-    osc.frequency.value = frequency;
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(volume, start + 0.01);
-    gain.gain.setValueAtTime(volume, start + duration - 0.03);
-    gain.gain.linearRampToValueAtTime(0, start + duration);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(start);
-    osc.stop(start + duration);
-    sounds.push(osc);
+// Fa partire il file del recupero in corso. Va chiamata da un tocco, altrimenti il browser può rifiutare
+function startAudio() {
+    if (!timer) return;
+    const now = Date.now();
+    const silence = (timer.endAt - now) / 1000;
+    if (silence <= 0.2) return;
+    try {
+        setAudioMode();
+        const wav = makeWav(silence);
+        setSource(wav.blob);
+        signalAt = silence;
+        audioWall = now;
+        const playing = restAudio.play();
+        // se il browser rifiuta, il riquadro lo dice e il tocco successivo riprova dal tempo che resta
+        if (playing) playing.catch(() => {});
+        showNowPlaying(timer.name, wav.duration);
+    } catch (e) {}
 }
 
-function playSignal(at) {
-    addTone(at, 0.18, 880, 0.35);
-    addTone(at + 0.3, 0.18, 880, 0.35);
-    addTone(at + 0.6, 0.55, 1175, 0.35);
+// L'audio sta suonando ed è allineato all'orologio?
+function audioOnTime() {
+    if (!audioUrl || restAudio.paused || restAudio.ended) return false;
+    return Math.abs(restAudio.currentTime - (Date.now() - audioWall) / 1000) < 1.5;
 }
 
-function cancelSounds() {
-    sounds.forEach(osc => { try { osc.stop(); osc.disconnect(); } catch (e) {} });
-    sounds = [];
-    beepAt = null;
+// Il bip del file è già partito o sta per partire?
+function signalCovered() {
+    if (!audioUrl) return false;
+    if (restAudio.ended) return true;
+    const gap = signalAt - restAudio.currentTime;
+    if (gap <= 0.3) return true;
+    return !restAudio.paused && gap < 3;
 }
 
-function scheduleBeep() {
-    if (!timer || !audioCtx || audioCtx.state !== 'running') return;
-    const delay = (timer.endAt - Date.now()) / 1000;
-    if (delay <= 0) return;
-    cancelSounds();
-    const now = audioCtx.currentTime;
-    beepAt = now + delay;
-    // Tono quasi muto: tiene sveglio l'audio per tutta la durata del recupero
-    addTone(now, delay, 40, 0.0005);
-    playSignal(beepAt);
+// Solo il bip, per quando il file lungo non ha suonato e il ritardo è ancora piccolo
+function playSignalNow() {
+    try {
+        setAudioMode();
+        setSource(makeWav(0).blob);
+        signalAt = 0;
+        audioWall = Date.now();
+        const playing = restAudio.play();
+        if (playing) playing.catch(() => {});   // niente riprove: un bip rimandato a un tocco dopo è peggio di nessun bip
+    } catch (e) {}
 }
 
 function releaseAudio() {
-    // Liberata la sessione audio, la musica può tornare al volume normale
-    setTimeout(() => {
-        if (!timer && audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
-    }, 2000);
+    try { restAudio.pause(); } catch (e) {}
+    restAudio.removeAttribute('src');
+    try { restAudio.load(); } catch (e) {}
+    if (audioUrl) {
+        const old = audioUrl;
+        audioUrl = null;
+        setTimeout(() => URL.revokeObjectURL(old), 3000);
+    }
+    clearNowPlaying();
 }
+
+/* Controlli multimediali del telefono: titolo, immagine e barra del tempo */
+let artwork = null;
+let artworkDay = 0;
+function drawArtwork() {
+    if (artwork && artworkDay === currentDay) return artwork;
+    try {
+        const c = document.createElement('canvas');
+        c.width = c.height = 256;
+        const g = c.getContext('2d');
+        const color = getComputedStyle(document.body).getPropertyValue('--day').trim() || '#d63a35';
+        g.fillStyle = '#131619';
+        g.fillRect(0, 0, 256, 256);
+        g.fillStyle = color;
+        g.beginPath(); g.arc(128, 128, 100, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 4;
+        g.beginPath(); g.arc(128, 128, 76, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = '#131619';
+        g.beginPath(); g.arc(128, 128, 18, 0, Math.PI * 2); g.fill();
+        artwork = c.toDataURL('image/png');
+        artworkDay = currentDay;
+    } catch (e) { artwork = null; }
+    return artwork;
+}
+
+function showNowPlaying(name, duration) {
+    if (!('mediaSession' in navigator)) return;
+    try {
+        const art = drawArtwork();
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: 'Recupero',
+            artist: name,
+            album: `Gym tracker, giorno ${currentDay}`,
+            artwork: art ? [{ src: art, sizes: '256x256', type: 'image/png' }] : []
+        });
+        navigator.mediaSession.playbackState = 'playing';
+        navigator.mediaSession.setPositionState({ duration, playbackRate: 1, position: 0 });
+    } catch (e) {}
+}
+
+function clearNowPlaying() {
+    if (!('mediaSession' in navigator)) return;
+    try {
+        navigator.mediaSession.playbackState = 'none';
+        navigator.mediaSession.metadata = null;
+    } catch (e) {}
+}
+
+if ('mediaSession' in navigator) {
+    // Dalla schermata di blocco non si deve poter fermare o spostare il recupero per sbaglio
+    // (anche con i tasti delle cuffie): pausa e spostamenti non fanno niente, play riparte dal tempo che resta
+    ['pause', 'seekto', 'seekbackward', 'seekforward'].forEach(action => {
+        try { navigator.mediaSession.setActionHandler(action, () => {}); } catch (e) {}
+    });
+    try {
+        navigator.mediaSession.setActionHandler('play', () => { if (timer && !audioOnTime()) startAudio(); });
+    } catch (e) {}
+}
+
+restAudio.addEventListener('ended', () => { if (!timer) releaseAudio(); });
 
 /* ---------- Timer di recupero ----------
    Si salva l'orario di fine, non i secondi rimasti: il conto resta giusto
@@ -438,9 +545,8 @@ let hideTimeout = null;
 function startTimer(seconds, name) {
     timer = { endAt: Date.now() + seconds * 1000, total: seconds, name };
     save('gym_tracker_timer', timer);
-    unlockAudio();
-    scheduleBeep();
-    showTimer();
+    showTimer();    // prima il riquadro, così un problema con l'audio non può bloccare il timer
+    startAudio();
 }
 
 function showTimer() {
@@ -466,24 +572,20 @@ function tick() {
     const remaining = Math.ceil((timer.endAt - Date.now()) / 1000);
     if (remaining <= 0) return finishTimer();
     drawTimer(remaining, timer.total);
+    // se l'audio non sta suonando lo si vede, e basta un tocco per riattivarlo
+    const silent = restAudio.paused && Date.now() - audioWall > 1500;
+    $('timer-title').textContent = silent ? 'Audio fermo, tocca qui' : 'Recupero';
 }
 
 function finishTimer() {
     const late = Date.now() - timer.endAt;
-    const alreadyPlayed = audioCtx && audioCtx.state === 'running' &&
-        beepAt !== null && audioCtx.currentTime >= beepAt - 0.4;
-
     timer = null;
     save('gym_tracker_timer', null);
     clearInterval(tickInterval);
 
-    // Se il telefono aveva sospeso l'audio, si suona appena si torna nell'app
-    if (!alreadyPlayed) {
-        cancelSounds();
-        if (audioCtx && late < 10 * 60 * 1000) {
-            audioCtx.resume().then(() => playSignal(audioCtx.currentTime + 0.05)).catch(() => {});
-        }
-    }
+    // Di solito il bip l'ha già fatto il file audio. Se il telefono l'aveva fermato si suona subito,
+    // ma solo se il ritardo è piccolo
+    if (!signalCovered() && late < LATE_LIMIT) playSignalNow();
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 
     drawTimer(0, 0);
@@ -491,7 +593,8 @@ function finishTimer() {
     $('add-btn').hidden = true;
     $('stop-btn').textContent = 'Chiudi';
     hideTimeout = setTimeout(hideTimer, 6000);
-    releaseAudio();
+    // lasciato il tempo al bip di finire, si libera l'audio e la musica può tornare normale
+    setTimeout(() => { if (!timer) releaseAudio(); }, 4000);
 }
 
 function addTimerSeconds(secs) {
@@ -499,8 +602,7 @@ function addTimerSeconds(secs) {
     timer.endAt += secs * 1000;
     timer.total = Math.max(timer.total, Math.ceil((timer.endAt - Date.now()) / 1000));
     save('gym_tracker_timer', timer);
-    unlockAudio();
-    scheduleBeep();
+    startAudio();
     tick();
 }
 
@@ -511,7 +613,6 @@ function hideTimer() {
 
 function stopTimer() {
     // Con il recupero già finito il tasto chiude solo il riquadro
-    if (timer) cancelSounds();
     timer = null;
     save('gym_tracker_timer', null);
     clearInterval(tickInterval);
@@ -522,9 +623,9 @@ function stopTimer() {
 function onReturn() {
     if (document.visibilityState !== 'visible' || !timer) return;
     tick();
-    if (timer && audioCtx) {
-        audioCtx.resume().then(scheduleBeep).catch(() => {});
-    }
+    // se il telefono ha fermato o rallentato l'audio, si riparte dal tempo che resta
+    // (senza un tocco il browser può rifiutare: in quel caso riprova il primo tocco)
+    if (timer && !audioOnTime() && Date.now() - audioWall > 1000) startAudio();
 }
 
 /* ---------- Fine scheda ---------- */
@@ -575,12 +676,15 @@ $('lock-sound').addEventListener('change', e => {
     lockSound = e.target.checked;
     save('gym_tracker_lock_sound', lockSound);
     setAudioMode();
-    unlockAudio();
-    scheduleBeep();
 });
 
-// Se l'app è stata riaperta a recupero in corso, il primo tocco riattiva il suono
-document.addEventListener('pointerdown', () => { if (timer) unlockAudio(); });
+// Se l'app è stata riaperta a recupero in corso, o il telefono ha fermato l'audio, il primo tocco lo fa ripartire
+// (su iPhone conta come permesso solo il click, non il pointerdown)
+document.addEventListener('click', e => {
+    if (!timer || audioOnTime()) return;
+    if (e.target.closest('.plate, .dock-actions')) return;   // questi toccano già l'audio da soli
+    startAudio();
+}, true);
 document.addEventListener('visibilitychange', onReturn);
 window.addEventListener('pageshow', onReturn);
 window.addEventListener('focus', onReturn);
