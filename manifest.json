@@ -1,0 +1,16 @@
+{
+    "name": "Gym tracker",
+    "short_name": "Gym tracker",
+    "description": "Scheda di allenamento di 4 giorni con timer di recupero",
+    "lang": "it",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#131619",
+    "theme_color": "#131619",
+    "icons": [
+        { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}
