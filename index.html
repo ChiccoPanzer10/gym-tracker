@@ -2,13 +2,15 @@
 <html lang="it" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Gym tracker</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gym tracker">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#131619">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js" defer></script>
@@ -121,6 +123,7 @@ h1 { font: 700 26px/1 var(--condensed); }
 .dock-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .dock-text { min-width: 0; }
 .dock-text b { display: block; font-weight: 600; }
+.dock-text b[role="button"] { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .dock-text span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #timer-display { font: 700 46px/1 var(--condensed); font-variant-numeric: tabular-nums; }
 .track { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 12px; }
@@ -184,12 +187,14 @@ h1 { font: 700 26px/1 var(--condensed); }
 <div class="modal" id="victory-modal" role="dialog" aria-modal="true" aria-labelledby="victory-title">
     <div>
         <h2 id="victory-title">Scheda completata</h2>
-        <p>Hai finito tutti e 4 i giorni. I progressi sono stati azzerati, pronti per ricominciare.</p>
+        <p>Hai finito tutti e 4 i giorni. Premi Ricomincia per azzerare i progressi e ripartire.</p>
         <button id="victory-btn">Ricomincia</button>
     </div>
 </div>
 
 <script>
+const DAY_COLORS = ['#d63a35', '#2b69d6', '#efb81f', '#26844b'];
+
 const workoutData = [
     {
         day: 1,
@@ -277,6 +282,8 @@ try { currentTheme = localStorage.getItem('gym_tracker_theme') || 'dark'; } catc
 function setTheme(theme) {
     currentTheme = theme;
     document.documentElement.setAttribute('data-theme', theme);
+    const bar = document.querySelector('meta[name="theme-color"]');
+    if (bar) bar.setAttribute('content', theme === 'dark' ? '#131619' : '#f2f3f4');
     try { localStorage.setItem('gym_tracker_theme', theme); } catch (e) {}
     $('theme-btn').innerHTML = theme === 'dark' ? ICONS.sun : ICONS.moon;
     $('theme-btn').setAttribute('aria-label', theme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro');
@@ -292,7 +299,7 @@ const totalInDay = d => d.exercises.reduce((n, ex) => n + ex.sets, 0);
 function renderTabs() {
     $('days-tabs').innerHTML = workoutData.map(d => {
         const percent = Math.round(doneInDay(d) / totalInDay(d) * 100);
-        const color = ['#d63a35', '#2b69d6', '#efb81f', '#26844b'][d.day - 1];
+        const color = DAY_COLORS[d.day - 1];
         return `<button class="tab" data-tab="${d.day}" aria-current="${d.day === currentDay}">
             <b>Giorno ${d.day}</b><small>${percent}%</small>
             <i><span style="width:${percent}%;background:${color}"></span></i>
@@ -344,17 +351,16 @@ function toggleSet(exerciseId, setIndex) {
     save('gym_tracker_progress', userProgress);
     render();
 
+    const allDone = workoutData.every(d => doneInDay(d) === totalInDay(d));
+    if (allDone) {
+        stopTimer();    // dopo l'ultima serie non c'è più niente da recuperare
+        showVictory();  // i progressi restano salvati finché non si preme "Ricomincia"
+        return;
+    }
+
     if (!wasDone) {
         startTimer(exercise.rest, exercise.name);
         if (navigator.vibrate) navigator.vibrate(50);
-    }
-
-    const allDone = workoutData.every(d => doneInDay(d) === totalInDay(d));
-    if (allDone) {
-        userProgress = {};
-        save('gym_tracker_progress', userProgress);
-        stopTimer();    // dopo l'ultima serie non c'è più niente da recuperare
-        showVictory();
     }
 }
 
@@ -373,6 +379,7 @@ const LATE_LIMIT = 30 * 1000;   // oltre questo ritardo un bip non serve più
 let audioUrl = null;    // file in riproduzione
 let signalAt = 0;       // secondo del file in cui parte il bip
 let audioWall = 0;      // orario in cui è stato avviato il file
+let releaseTimeout = null;
 
 // WAV mono a 16 bit: `silence` secondi di silenzio e poi il segnale
 function makeWav(silence) {
@@ -421,6 +428,7 @@ function setSource(blob) {
 // Fa partire il file del recupero in corso. Va chiamata da un tocco, altrimenti il browser può rifiutare
 function startAudio() {
     if (!timer) return;
+    clearTimeout(releaseTimeout);
     const now = Date.now();
     const silence = (timer.endAt - now) / 1000;
     if (silence <= 0.2) return;
@@ -465,6 +473,7 @@ function playSignalNow() {
 }
 
 function releaseAudio() {
+    clearTimeout(releaseTimeout);
     try { restAudio.pause(); } catch (e) {}
     restAudio.removeAttribute('src');
     try { restAudio.load(); } catch (e) {}
@@ -485,7 +494,7 @@ function drawArtwork() {
         const c = document.createElement('canvas');
         c.width = c.height = 256;
         const g = c.getContext('2d');
-        const color = getComputedStyle(document.body).getPropertyValue('--day').trim() || '#d63a35';
+        const color = getComputedStyle(document.body).getPropertyValue('--day').trim() || DAY_COLORS[0];
         g.fillStyle = '#131619';
         g.fillRect(0, 0, 256, 256);
         g.fillStyle = color;
@@ -543,7 +552,20 @@ let timer = null;
 let tickInterval = null;
 let hideTimeout = null;
 
+function setTimerTitle(text, clickable = false) {
+    const el = $('timer-title');
+    el.textContent = text;
+    if (clickable) {
+        el.setAttribute('role', 'button');
+        el.setAttribute('tabindex', '0');
+    } else {
+        el.removeAttribute('role');
+        el.removeAttribute('tabindex');
+    }
+}
+
 function startTimer(seconds, name) {
+    clearTimeout(releaseTimeout);
     timer = { endAt: Date.now() + seconds * 1000, total: seconds, name };
     save('gym_tracker_timer', timer);
     showTimer();    // prima il riquadro, così un problema con l'audio non può bloccare il timer
@@ -553,7 +575,7 @@ function startTimer(seconds, name) {
 function showTimer() {
     clearTimeout(hideTimeout);
     clearInterval(tickInterval);
-    $('timer-title').textContent = 'Recupero';
+    setTimerTitle('Recupero', false);
     $('timer-exercise-name').textContent = timer.name;
     $('add-btn').hidden = false;
     $('stop-btn').textContent = 'Ferma';
@@ -573,9 +595,9 @@ function tick() {
     const remaining = Math.ceil((timer.endAt - Date.now()) / 1000);
     if (remaining <= 0) return finishTimer();
     drawTimer(remaining, timer.total);
-    // se l'audio non sta suonando lo si vede, e basta un tocco per riattivarlo
+    // se l'audio non sta suonando lo si vede, e basta un tocco sul titolo per riattivarlo
     const silent = restAudio.paused && Date.now() - audioWall > 1500;
-    $('timer-title').textContent = silent ? 'Audio fermo, tocca qui' : 'Recupero';
+    setTimerTitle(silent ? 'Audio fermo, tocca qui' : 'Recupero', silent);
 }
 
 function finishTimer() {
@@ -590,12 +612,13 @@ function finishTimer() {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 
     drawTimer(0, 0);
-    $('timer-title').textContent = 'Recupero finito';
+    setTimerTitle('Recupero finito', false);
     $('add-btn').hidden = true;
     $('stop-btn').textContent = 'Chiudi';
     hideTimeout = setTimeout(hideTimer, 6000);
     // lasciato il tempo al bip di finire, si libera l'audio e la musica può tornare normale
-    setTimeout(() => { if (!timer) releaseAudio(); }, 4000);
+    clearTimeout(releaseTimeout);
+    releaseTimeout = setTimeout(() => { if (!timer) releaseAudio(); }, 4000);
 }
 
 function addTimerSeconds(secs) {
@@ -635,7 +658,7 @@ function showVictory() {
     $('victory-btn').focus();
     if (window.confetti) {
         confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 }, disableForReducedMotion: true,
-                   colors: ['#d63a35', '#2b69d6', '#efb81f', '#26844b'] });
+                   colors: DAY_COLORS });
     }
 }
 
@@ -664,9 +687,15 @@ $('reset-btn').addEventListener('click', () => {
     stopTimer();
 });
 
+$('timer-title').addEventListener('click', () => {
+    if (timer && restAudio.paused) startAudio();
+});
+
 $('add-btn').addEventListener('click', () => addTimerSeconds(10));
 $('stop-btn').addEventListener('click', stopTimer);
 $('victory-btn').addEventListener('click', () => {
+    userProgress = {};
+    save('gym_tracker_progress', userProgress);
     $('victory-modal').classList.remove('show');
     render();
 });
@@ -683,7 +712,7 @@ $('lock-sound').addEventListener('change', e => {
 // (su iPhone conta come permesso solo il click, non il pointerdown)
 document.addEventListener('click', e => {
     if (!timer || audioOnTime()) return;
-    if (e.target.closest('.plate, .dock-actions')) return;   // questi toccano già l'audio da soli
+    if (e.target.closest('.plate, .dock-actions, #timer-title')) return;   // questi toccano già l'audio da soli
     startAudio();
 }, true);
 document.addEventListener('visibilitychange', onReturn);
@@ -699,6 +728,13 @@ const saved = load('gym_tracker_timer', null);
 if (saved && saved.endAt > Date.now()) {
     timer = saved;
     showTimer();
+}
+
+/* ---------- Installazione e uso senza rete ---------- */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
 }
 </script>
 </body>
